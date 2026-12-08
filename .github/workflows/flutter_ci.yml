@@ -1,0 +1,47 @@
+name: Flutter CI
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+
+env:
+  FLUTTER_VERSION: "3.27.4"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # Generates android/ + ios/ when they are not committed, applies
+      # Masbahati's config, downloads fonts, runs pub get and formats code.
+      - name: Bootstrap project
+        run: ./tool/bootstrap.sh
+
+      - name: Format check (informational)
+        run: dart format --output=none --set-exit-if-changed lib test integration_test
+        continue-on-error: true
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Tests (unit + widget)
+        run: flutter test
+
+      - name: Verify native config
+        run: |
+          grep -q "com.gumah.masbaha" android/app/build.gradle* 
+          grep -q "MASBAHATI-CONFIGURED" android/app/build.gradle*
+          grep -q "PRODUCT_BUNDLE_IDENTIFIER = com.gumah.masbaha;" ios/Runner.xcodeproj/project.pbxproj
+          grep -q "IPHONEOS_DEPLOYMENT_TARGET = 12.0;" ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Debug APK compiles
+        run: flutter build apk --debug --target-platform android-arm64
